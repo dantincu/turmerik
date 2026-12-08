@@ -6,7 +6,7 @@
 @inject PuppeteerTitleFetcherService TitleFetcher
 @implements IAsyncDisposable
 
-<div class="fetch-links-layout" @onkeydown="HandleKeyDown">
+<div class="fetch-links-layout" @ref="_layoutRef" @onkeydown="HandleKeyDown">
 
     <!-- Left: item list -->
     <div style="display:flex; flex-direction:column; gap:6px; overflow:hidden;">
@@ -204,10 +204,28 @@
     private ElementReference _currentUrlInputRef;
     private bool _focusCurrentUrlInput;
 
+    private ElementReference _layoutRef;
+    private DotNetObjectReference<FetchMultipleLinksMain>? _dotNetRef;
+
+    // Physical keys (KeyboardEvent.code) handled as Ctrl+Alt+<key> by HandleCtrlAltShortcut
+    private static readonly string[] CtrlAltShortcutCodes =
+    [
+        "Enter", "NumpadEnter", "KeyT", "KeyR",
+        "Digit0", "Digit1", "Digit2", "Digit3", "Digit4",
+        "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"
+    ];
+
     protected override void OnInitialized() => LoadItems();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("AppInterop.registerCtrlAltShortcuts",
+                _layoutRef, _dotNetRef, CtrlAltShortcutCodes);
+        }
+
         if (_focusCurrentUrlInput)
         {
             _focusCurrentUrlInput = false;
@@ -399,44 +417,45 @@
     // Ctrl+Alt+Enter    → open page in Chrome
     // Ctrl+Alt+T        → get title from open tab
     // Ctrl+Alt+0..9     → focus script output at that digit mod 10
-    private async Task HandleKeyDown(KeyboardEventArgs e)
+    private void HandleKeyDown(KeyboardEventArgs e)
     {
-        if (!e.CtrlKey || e.MetaKey || e.ShiftKey) return;
+        if (!e.CtrlKey || e.AltKey || e.MetaKey || e.ShiftKey) return;
 
-        if (!e.AltKey)
-        {
-            switch (e.Key)
-            {
-                case "ArrowUp":   PrevItem(); return;
-                case "ArrowDown": NextItem(); return;
-            }
-            return;
-        }
-
-        // Ctrl+Alt+...
         switch (e.Key)
         {
-            case "Enter":
+            case "ArrowUp":   PrevItem(); return;
+            case "ArrowDown": NextItem(); return;
+        }
+    }
+
+    // Ctrl+Alt+... shortcuts. Detected in wwwroot/js/app.js (registerCtrlAltShortcuts)
+    // rather than via @onkeydown: on Windows Ctrl+Alt acts as AltGr, and with layouts
+    // like Romanian the browser then reports the AltGraph modifier instead of
+    // Ctrl/Alt, which Blazor's KeyboardEventArgs doesn't expose. JS also blocks
+    // the AltGr character from being typed. `code` is KeyboardEvent.code.
+    [JSInvokable]
+    public async Task HandleCtrlAltShortcut(string code)
+    {
+        switch (code)
+        {
+            case "Enter" or "NumpadEnter":
                 await OpenPage();
-                return;
-            case "t" or "T":
+                break;
+            case "KeyT":
                 await GetTitle();
-                return;
-            case "r" or "R":
+                break;
+            case "KeyR":
                 RegenerateScripts();
+                break;
+            case { Length: 6 } when code.StartsWith("Digit") && char.IsAsciiDigit(code[5]):
+                await FocusScriptByMod(code[5] - '0');
+                return; // focus only, nothing to re-render
+            default:
                 return;
         }
 
-        int? targetMod = e.Key switch
-        {
-            "0" => 0,
-            "1" => 1, "2" => 2, "3" => 3, "4" => 4, "5" => 5,
-            "6" => 6, "7" => 7, "8" => 8, "9" => 9,
-            _ => null
-        };
-
-        if (targetMod is not null)
-            await FocusScriptByMod(targetMod.Value);
+        // Invoked from JS, not a Blazor event handler, so re-render explicitly
+        StateHasChanged();
     }
 
     private async Task FocusScriptByMod(int mod)
@@ -462,6 +481,18 @@
 
     public async ValueTask DisposeAsync()
     {
+        try
+        {
+            await JS.InvokeVoidAsync("AppInterop.unregisterCtrlAltShortcuts", _layoutRef);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Page closed/reloaded: the JS registration went away with it.
+        }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+
         if (_session != null)
         {
             await _session.DisposeAsync();

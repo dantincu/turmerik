@@ -1,27 +1,61 @@
+// On Windows, Ctrl+Alt is treated as AltGr. When the active keyboard layout
+// (e.g. Romanian) has an AltGr character on the key, Chrome reports the event
+// with ctrlKey = altKey = false and the "AltGraph" modifier set instead, and
+// e.key is that character (or "Dead"). So Ctrl+Alt shortcuts must:
+//   - accept AltGraph as Ctrl+Alt,
+//   - match on e.code (the physical key), not e.key,
+//   - preventDefault, so the character / dead key isn't typed.
+// Blazor's KeyboardEventArgs has no AltGraph, so these are handled here.
+window.TrmrkKeys = {
+    isCtrlAlt: function (e) {
+        if (e.metaKey) return false;
+        return (e.ctrlKey && e.altKey)
+            || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'));
+    }
+};
+
 window.AppInterop = {
     registerGlobalShortcuts: function (dotnetRef) {
         if (window._trmrkKbHandler) {
-            document.removeEventListener('keydown', window._trmrkKbHandler);
+            document.removeEventListener('keydown', window._trmrkKbHandler, true);
         }
         window._trmrkKbDotnet = dotnetRef;
         window._trmrkKbHandler = function (e) {
-            if (e.ctrlKey && e.shiftKey && e.altKey && !e.metaKey) {
-                const num = parseInt(e.key);
-                if (!isNaN(num) && num >= 1 && num <= 5) {
+            // Ctrl+Shift+Alt+1..5 → switch tab
+            if (e.shiftKey && TrmrkKeys.isCtrlAlt(e)) {
+                const m = /^Digit([1-5])$/.exec(e.code || '');
+                if (m) {
                     e.preventDefault();
-                    dotnetRef.invokeMethodAsync('SwitchTab', num - 1);
+                    e.stopPropagation();
+                    dotnetRef.invokeMethodAsync('SwitchTab', parseInt(m[1]) - 1);
                 }
             }
         };
-        document.addEventListener('keydown', window._trmrkKbHandler);
+        document.addEventListener('keydown', window._trmrkKbHandler, true);
     },
 
     unregisterGlobalShortcuts: function () {
         if (window._trmrkKbHandler) {
-            document.removeEventListener('keydown', window._trmrkKbHandler);
+            document.removeEventListener('keydown', window._trmrkKbHandler, true);
             window._trmrkKbHandler = null;
             window._trmrkKbDotnet = null;
         }
+    },
+
+    // Ctrl+Alt+<key> shortcuts (without Shift) scoped to an element: while focus
+    // is inside `element` and one of `codes` (e.g. "KeyT", "Digit1", "Enter") is
+    // pressed with Ctrl+Alt / AltGr, the default action is blocked and
+    // dotnetRef.HandleCtrlAltShortcut(code) is invoked.
+    _ctrlAltScopes: [],
+
+    registerCtrlAltShortcuts: function (element, dotnetRef, codes) {
+        if (!element) return;
+        AppInterop.unregisterCtrlAltShortcuts(element);
+        AppInterop._ctrlAltScopes.push({ element: element, dotnetRef: dotnetRef, codes: new Set(codes) });
+    },
+
+    unregisterCtrlAltShortcuts: function (element) {
+        AppInterop._ctrlAltScopes = AppInterop._ctrlAltScopes.filter(s => s.element !== element);
     },
 
     focusAndSelect: function (element) {
@@ -115,6 +149,24 @@ window.AppInterop = {
         }
     }
 };
+
+// Dispatcher for registerCtrlAltShortcuts. Capture phase on the document runs
+// before the focused textbox handles the key; stopPropagation keeps Blazor's
+// own @onkeydown handlers from seeing (and double-handling) the shortcut.
+document.addEventListener('keydown', function (e) {
+    if (e.shiftKey || !TrmrkKeys.isCtrlAlt(e)) return;
+    const target = e.target instanceof Node ? e.target : null;
+    if (!target) return;
+
+    for (const scope of AppInterop._ctrlAltScopes) {
+        if (scope.codes.has(e.code) && scope.element.contains(target)) {
+            e.preventDefault();
+            e.stopPropagation();
+            scope.dotnetRef.invokeMethodAsync('HandleCtrlAltShortcut', e.code);
+            return;
+        }
+    }
+}, true);
 
 // Apply stored theme on load
 document.addEventListener('DOMContentLoaded', function () {

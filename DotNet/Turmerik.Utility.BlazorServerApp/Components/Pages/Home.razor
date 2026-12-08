@@ -79,7 +79,16 @@
 
     public async ValueTask DisposeAsync()
     {
-        await JS.InvokeVoidAsync("AppInterop.unregisterGlobalShortcuts");
+        try
+        {
+            await JS.InvokeVoidAsync("AppInterop.unregisterGlobalShortcuts");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is already gone (page closed/reloaded): the browser-side
+            // listener went away with the page, so there's nothing to unregister.
+        }
+
         _dotNetRef?.Dispose();
     }
 }

@@ -121,7 +121,7 @@
 
     private async Task OnSrcKeyDown(KeyboardEventArgs e)
     {
-        if (e.CtrlKey && e.AltKey && e.Key == "Enter")
+        if (e.CtrlKey && e.AltKey && e.Code is "Enter" or "NumpadEnter")
         {
             await RunTransform();
             if (!string.IsNullOrEmpty(_resultText))

@@ -1,3 +1,5 @@
+@inject IWebHostEnvironment Env
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -6,14 +8,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="@Versioned("app.css")" />
     <HeadOutlet @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
 </head>
 
 <body>
     <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
     <script src="_framework/blazor.web.js"></script>
-    <script src="js/app.js"></script>
+    <script src="@Versioned("js/app.js")"></script>
 </body>
 
 </html>
+
+@code {
+    // Appends ?v=<last-write-time> so browsers fetch the file again after each deploy
+    // instead of running a stale cached copy.
+    private string Versioned(string path)
+    {
+        var file = Env.WebRootFileProvider.GetFileInfo(path);
+        return file.Exists ? $"{path}?v={file.LastModified.UtcTicks}" : path;
+    }
+}
