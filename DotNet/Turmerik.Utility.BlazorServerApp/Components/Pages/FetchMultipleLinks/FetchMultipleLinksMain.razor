@@ -55,6 +55,7 @@
                 <div class="form-row" style="margin-bottom:8px;">
                     <input type="text" value="@_currentUrl"
                            @oninput="e => _currentUrl = e.Value?.ToString() ?? _currentItem.Url"
+                           @onchange="PersistCurrentState"
                            @ref="_currentUrlInputRef"
                            style="flex:1; font-size:12px;" />
                     <button class="btn btn-primary" @onclick="OpenPage" disabled="@_opening"
@@ -94,29 +95,29 @@
                 {
                     <div style="display:grid; grid-template-columns:90px 1fr auto; gap:4px 6px; align-items:center; margin-bottom:8px;">
                         <label style="font-size:11px; color:var(--text-muted);" title="First fetched title — used in original-URL scripts">Title</label>
-                        <input type="text" @bind="_editTitle" style="font-size:12px;" />
-                        <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScripts" title="Regenerate outputs">↺</button>
+                        <input type="text" @bind="_editTitle" @bind:after="PersistCurrentState" style="font-size:12px;" />
+                        <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScriptsAndPersist" title="Regenerate outputs">↺</button>
 
                         <label style="font-size:11px; color:var(--text-muted);" title="Latest/new title — used in redirected-URL scripts">Redir. Title</label>
-                        <input type="text" @bind="_editRedirectedTitle" style="font-size:12px;" />
-                        <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScripts" title="Regenerate outputs">↺</button>
+                        <input type="text" @bind="_editRedirectedTitle" @bind:after="PersistCurrentState" style="font-size:12px;" />
+                        <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScriptsAndPersist" title="Regenerate outputs">↺</button>
 
                         <label style="font-size:11px; color:var(--text-muted);" title="Current browser address bar URL">Redir. URL</label>
-                        <input type="text" @bind="_editRedirectedUrl" style="font-size:12px;" />
-                        <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScripts" title="Regenerate outputs">↺</button>
+                        <input type="text" @bind="_editRedirectedUrl" @bind:after="PersistCurrentState" style="font-size:12px;" />
+                        <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScriptsAndPersist" title="Regenerate outputs">↺</button>
 
                         @if (!string.IsNullOrEmpty(_currentItem.TimeStampStr) || !string.IsNullOrEmpty(_editTimestamp))
                         {
                             <label style="font-size:11px; color:var(--text-muted);">Timestamp</label>
-                            <input type="text" @bind="_editTimestamp" style="font-size:12px;" />
-                            <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScripts" title="Regenerate outputs">↺</button>
+                            <input type="text" @bind="_editTimestamp" @bind:after="PersistCurrentState" style="font-size:12px;" />
+                            <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScriptsAndPersist" title="Regenerate outputs">↺</button>
                         }
 
                         @if (!string.IsNullOrEmpty(_currentItem.UrlText) || !string.IsNullOrEmpty(_editUrlText))
                         {
                             <label style="font-size:11px; color:var(--text-muted);">Context text</label>
-                            <input type="text" @bind="_editUrlText" style="font-size:12px;" />
-                            <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScripts" title="Regenerate outputs">↺</button>
+                            <input type="text" @bind="_editUrlText" @bind:after="PersistCurrentState" style="font-size:12px;" />
+                            <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScriptsAndPersist" title="Regenerate outputs">↺</button>
                         }
                     </div>
                     <div style="display:flex; gap:6px; margin-bottom:8px;">
@@ -266,7 +267,51 @@
         _scriptOutputs = new();
         _focusCurrentUrlInput = true;
 
+        // Restore the working state saved for this item (survives page refreshes)
+        if (DataContainer.Data.GetItemStates()?.TryGetValue(item.ItemIdx, out var state) == true)
+        {
+            _currentUrl = state.Url;
+            _editTitle = state.Title ?? "";
+            _editRedirectedTitle = state.RedirectedTitle ?? "";
+            _editRedirectedUrl = state.RedirectedUrl ?? "";
+            _editTimestamp = state.TimeStampStr ?? "";
+            _editUrlText = state.UrlText ?? "";
+            _titleFetched = state.TitleFetched;
+        }
+
         if (_titleFetched) RegenerateScripts();
+    }
+
+    // Saves the current item's working state (see IFetchMultipleLinksData.GetItemStates)
+    private void PersistCurrentState()
+    {
+        if (_currentItem == null) return;
+
+        var itemIdx = _currentItem.ItemIdx;
+        var state = new FetchLinkItemState
+        {
+            Url = _currentUrl,
+            TitleFetched = _titleFetched,
+            Title = _editTitle,
+            RedirectedTitle = _editRedirectedTitle,
+            RedirectedUrl = _editRedirectedUrl,
+            TimeStampStr = _editTimestamp,
+            UrlText = _editUrlText,
+            Scripts = _scriptOutputs.Select(s => s.Output.PlainText).ToList()
+        };
+
+        try
+        {
+            DataContainer.Update(mtbl =>
+            {
+                mtbl.ItemStates ??= new();
+                mtbl.ItemStates[itemIdx] = state;
+            });
+        }
+        catch (Exception ex)
+        {
+            Notify.NotifyError($"Error saving state: {ex.Message}");
+        }
     }
 
     private void SelectItem(int idx)
@@ -309,7 +354,9 @@
                 InvokeAsync(StateHasChanged);
             });
 
-            _session = await TitleFetcher.OpenPageAsync(url, OnTitleUpdate, progress);
+            var forItem = _currentItem;
+            _session = await TitleFetcher.OpenPageAsync(
+                url, (title, addressBarUrl) => OnTitleUpdate(forItem, title, addressBarUrl), progress);
             Notify.NotifySuccess("Browser tab opened");
         }
         catch (Exception ex)
@@ -332,8 +379,11 @@
     }
 
     // Called from Puppeteer's thread — must marshal to Blazor's dispatcher
-    private void OnTitleUpdate(string title, string currentAddressBarUrl)
+    private void OnTitleUpdate(FetchLinkDataItemCoreMtbl forItem, string title, string currentAddressBarUrl) => InvokeAsync(() =>
     {
+        // The tab may have been opened for an item the user has since navigated away from
+        if (forItem.ItemIdx != _currentItem?.ItemIdx) return;
+
         // Lock _editTitle to the very first title received; it represents the original URL's content.
         if (!_titleFetched)
             _editTitle = title;
@@ -346,8 +396,9 @@
 
         _titleFetched = true;
         RegenerateScripts();
-        InvokeAsync(StateHasChanged);
-    }
+        PersistCurrentState();
+        StateHasChanged();
+    });
 
     private void RegenerateScripts()
     {
@@ -373,7 +424,12 @@
                 return (s, new ScriptOutput(plain, output.TextParts.ToList()));
             })
             .ToList();
+    }
 
+    private void RegenerateScriptsAndPersist()
+    {
+        RegenerateScripts();
+        PersistCurrentState();
     }
 
     private async Task SaveCurrentItem()
@@ -445,7 +501,7 @@
                 await GetTitle();
                 break;
             case "KeyR":
-                RegenerateScripts();
+                RegenerateScriptsAndPersist();
                 break;
             case { Length: 6 } when code.StartsWith("Digit") && char.IsAsciiDigit(code[5]):
                 await FocusScriptByMod(code[5] - '0');

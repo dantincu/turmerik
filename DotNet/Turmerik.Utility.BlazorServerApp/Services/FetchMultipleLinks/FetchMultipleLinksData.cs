@@ -8,6 +8,33 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
         bool IsSetUp { get; }
         int CurrentItemIdx { get; }
         int ItemsCount { get; }
+
+        /// <summary>
+        /// Working state of each item in FetchMultipleLinksMain (fetched titles, redirected
+        /// URL, edited fields, generated script outputs), keyed by <see cref="IFetchLinkDataItemCore.ItemIdx"/>,
+        /// so it survives a page refresh. Separate from the item files, which are only
+        /// written by the explicit Save.
+        /// </summary>
+        IReadOnlyDictionary<int, FetchLinkItemState>? GetItemStates();
+    }
+
+    /// <summary>Immutable, so it can be shared between the Immtbl and Mtbl data objects.</summary>
+    public record FetchLinkItemState
+    {
+        public string Url { get; init; } = "";
+        public bool TitleFetched { get; init; }
+        public string? Title { get; init; }
+        public string? RedirectedTitle { get; init; }
+        public string? RedirectedUrl { get; init; }
+        public string? TimeStampStr { get; init; }
+        public string? UrlText { get; init; }
+
+        /// <summary>
+        /// Plain text of the generated script outputs, by script index. For reference only:
+        /// on restore the outputs are regenerated from the fields above (that also restores
+        /// their formatting).
+        /// </summary>
+        public List<string>? Scripts { get; init; }
     }
 
     public interface IFetchLinkDataItemCore
@@ -42,11 +69,16 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
             IsSetUp = src.IsSetUp;
             CurrentItemIdx = src.CurrentItemIdx;
             ItemsCount = src.ItemsCount;
+            ItemStates = src.GetItemStates() is { } states
+                ? new ReadOnlyDictionary<int, FetchLinkItemState>(new Dictionary<int, FetchLinkItemState>(states))
+                : null;
         }
 
         public bool IsSetUp { get; init; }
         public int CurrentItemIdx { get; init; }
         public int ItemsCount { get; init; }
+        public ReadOnlyDictionary<int, FetchLinkItemState>? ItemStates { get; init; }
+        public IReadOnlyDictionary<int, FetchLinkItemState>? GetItemStates() => ItemStates;
     }
 
     public class FetchMultipleLinksDataMtbl : IFetchMultipleLinksData
@@ -58,11 +90,16 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
             IsSetUp = src.IsSetUp;
             CurrentItemIdx = src.CurrentItemIdx;
             ItemsCount = src.ItemsCount;
+            ItemStates = src.GetItemStates() is { } states
+                ? new Dictionary<int, FetchLinkItemState>(states)
+                : null;
         }
 
         public bool IsSetUp { get; set; }
         public int CurrentItemIdx { get; set; }
         public int ItemsCount { get; set; }
+        public Dictionary<int, FetchLinkItemState>? ItemStates { get; set; }
+        public IReadOnlyDictionary<int, FetchLinkItemState>? GetItemStates() => ItemStates;
     }
 
     public class FetchLinkDataItemCoreImmtbl : IFetchLinkDataItemCore
