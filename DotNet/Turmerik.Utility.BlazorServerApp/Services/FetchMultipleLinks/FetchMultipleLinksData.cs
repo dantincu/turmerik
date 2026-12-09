@@ -8,17 +8,14 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
         bool IsSetUp { get; }
         int CurrentItemIdx { get; }
         int ItemsCount { get; }
-
-        /// <summary>
-        /// Working state of each item in FetchMultipleLinksMain (fetched titles, redirected
-        /// URL, edited fields, generated script outputs), keyed by <see cref="IFetchLinkDataItemCore.ItemIdx"/>,
-        /// so it survives a page refresh. Separate from the item files, which are only
-        /// written by the explicit Save.
-        /// </summary>
-        IReadOnlyDictionary<int, FetchLinkItemState>? GetItemStates();
     }
 
-    /// <summary>Immutable, so it can be shared between the Immtbl and Mtbl data objects.</summary>
+    /// <summary>
+    /// Working state of an item in FetchMultipleLinksMain (fetched titles, redirected URL,
+    /// edited fields, generated script outputs), saved in the item's items/&lt;idx&gt;.json file
+    /// as it changes, so it survives a page refresh. Kept apart from the item's own fields,
+    /// which only the explicit Save writes. Immutable, so Immtbl and Mtbl items can share it.
+    /// </summary>
     public record FetchLinkItemState
     {
         public string Url { get; init; } = "";
@@ -54,6 +51,7 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
         DateTime? LastLoadedAt { get; }
         DateTime? LastVisitedAt { get; }
         IEnumerable<string>? GetScripts();
+        FetchLinkItemState? State { get; }
     }
 
     public static class FetchMultipleLinksData
@@ -69,16 +67,11 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
             IsSetUp = src.IsSetUp;
             CurrentItemIdx = src.CurrentItemIdx;
             ItemsCount = src.ItemsCount;
-            ItemStates = src.GetItemStates() is { } states
-                ? new ReadOnlyDictionary<int, FetchLinkItemState>(new Dictionary<int, FetchLinkItemState>(states))
-                : null;
         }
 
         public bool IsSetUp { get; init; }
         public int CurrentItemIdx { get; init; }
         public int ItemsCount { get; init; }
-        public ReadOnlyDictionary<int, FetchLinkItemState>? ItemStates { get; init; }
-        public IReadOnlyDictionary<int, FetchLinkItemState>? GetItemStates() => ItemStates;
     }
 
     public class FetchMultipleLinksDataMtbl : IFetchMultipleLinksData
@@ -90,16 +83,11 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
             IsSetUp = src.IsSetUp;
             CurrentItemIdx = src.CurrentItemIdx;
             ItemsCount = src.ItemsCount;
-            ItemStates = src.GetItemStates() is { } states
-                ? new Dictionary<int, FetchLinkItemState>(states)
-                : null;
         }
 
         public bool IsSetUp { get; set; }
         public int CurrentItemIdx { get; set; }
         public int ItemsCount { get; set; }
-        public Dictionary<int, FetchLinkItemState>? ItemStates { get; set; }
-        public IReadOnlyDictionary<int, FetchLinkItemState>? GetItemStates() => ItemStates;
     }
 
     public class FetchLinkDataItemCoreImmtbl : IFetchLinkDataItemCore
@@ -157,12 +145,14 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
             LastLoadedAt = src.LastLoadedAt;
             LastVisitedAt = src.LastVisitedAt;
             Scripts = src.GetScripts()?.RdnlC();
+            State = src.State;
         }
 
         public DateTime? LastLoadedAt { get; init; }
         public DateTime? LastVisitedAt { get; init; }
         public ReadOnlyCollection<string>? Scripts { get; init; }
         public IEnumerable<string>? GetScripts() => Scripts;
+        public FetchLinkItemState? State { get; init; }
     }
 
     public class FetchLinkDataUrlItemMtbl : FetchLinkDataItemCoreMtbl, IFetchLinkDataUrlItem
@@ -174,11 +164,13 @@ namespace Turmerik.Utility.BlazorServerApp.Services.FetchMultipleLinks
             LastLoadedAt = src.LastLoadedAt;
             LastVisitedAt = src.LastVisitedAt;
             Scripts = src.GetScripts()?.ToList();
+            State = src.State;
         }
 
         public DateTime? LastLoadedAt { get; set; }
         public DateTime? LastVisitedAt { get; set; }
         public List<string>? Scripts { get; set; }
         public IEnumerable<string>? GetScripts() => Scripts;
+        public FetchLinkItemState? State { get; set; }
     }
 }

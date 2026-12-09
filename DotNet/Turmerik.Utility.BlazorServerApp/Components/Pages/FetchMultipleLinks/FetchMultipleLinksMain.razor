@@ -267,8 +267,8 @@
         _scriptOutputs = new();
         _focusCurrentUrlInput = true;
 
-        // Restore the working state saved for this item (survives page refreshes)
-        if (DataContainer.Data.GetItemStates()?.TryGetValue(item.ItemIdx, out var state) == true)
+        // Restore the working state saved in the item's file (survives page refreshes)
+        if (item is FetchLinkDataUrlItemMtbl { State: { } state })
         {
             _currentUrl = state.Url;
             _editTitle = state.Title ?? "";
@@ -282,13 +282,12 @@
         if (_titleFetched) RegenerateScripts();
     }
 
-    // Saves the current item's working state (see IFetchMultipleLinksData.GetItemStates)
+    // Saves the current item's working state into its items/<idx>.json file (see FetchLinkItemState)
     private void PersistCurrentState()
     {
-        if (_currentItem == null) return;
+        if (_currentItem is not FetchLinkDataUrlItemMtbl urlItem) return;
 
-        var itemIdx = _currentItem.ItemIdx;
-        var state = new FetchLinkItemState
+        urlItem.State = new FetchLinkItemState
         {
             Url = _currentUrl,
             TitleFetched = _titleFetched,
@@ -302,11 +301,7 @@
 
         try
         {
-            DataContainer.Update(mtbl =>
-            {
-                mtbl.ItemStates ??= new();
-                mtbl.ItemStates[itemIdx] = state;
-            });
+            FetchLinksService.SaveSerializedLink(urlItem);
         }
         catch (Exception ex)
         {
