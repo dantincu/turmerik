@@ -58,15 +58,17 @@ window.AppInterop = {
         AppInterop._ctrlAltScopes = AppInterop._ctrlAltScopes.filter(s => s.element !== element);
     },
 
-    // Alt+Up / Alt+Down scroll `scrollEl` by a quarter of its visible height
-    // while focus is inside `scopeEl`. Handled entirely in JS (no server round
-    // trip), and the keys' default action in the focused field is blocked.
+    // While focus is inside `scopeEl`:
+    //   Alt+Up / Alt+Down → scroll `scrollEl` by a quarter of its visible height
+    //   Alt+C             → center the element matching `selectedSelector` inside `scrollEl`
+    // Handled entirely in JS (no server round trip), and the keys' default
+    // action in the focused field is blocked.
     _altScrollScopes: [],
 
-    registerAltScrollShortcuts: function (scopeEl, scrollEl) {
+    registerAltScrollShortcuts: function (scopeEl, scrollEl, selectedSelector) {
         if (!scopeEl || !scrollEl) return;
         AppInterop.unregisterAltScrollShortcuts(scopeEl);
-        AppInterop._altScrollScopes.push({ scopeEl: scopeEl, scrollEl: scrollEl });
+        AppInterop._altScrollScopes.push({ scopeEl: scopeEl, scrollEl: scrollEl, selectedSelector: selectedSelector });
     },
 
     unregisterAltScrollShortcuts: function (scopeEl) {
@@ -186,18 +188,36 @@ document.addEventListener('keydown', function (e) {
 // Dispatcher for registerAltScrollShortcuts
 document.addEventListener('keydown', function (e) {
     if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
-    if (e.code !== 'ArrowUp' && e.code !== 'ArrowDown') return;
+    if (e.code !== 'ArrowUp' && e.code !== 'ArrowDown' && e.code !== 'KeyC') return;
     const target = e.target instanceof Node ? e.target : null;
     if (!target) return;
 
     for (const scope of AppInterop._altScrollScopes) {
-        if (scope.scopeEl.contains(target)) {
+        if (!scope.scopeEl.contains(target)) continue;
+
+        const scrollEl = scope.scrollEl;
+
+        if (e.code === 'KeyC') {
+            if (!scope.selectedSelector) continue;
             e.preventDefault();
             e.stopPropagation();
-            const step = scope.scrollEl.clientHeight / 4;
-            scope.scrollEl.scrollBy({ top: e.code === 'ArrowUp' ? -step : step });
+            const selected = scrollEl.querySelector(scope.selectedSelector);
+            if (selected) {
+                // Scroll only scrollEl (scrollIntoView would also scroll the page)
+                const listRect = scrollEl.getBoundingClientRect();
+                const itemRect = selected.getBoundingClientRect();
+                const delta = (itemRect.top + itemRect.height / 2)
+                    - (listRect.top + scrollEl.clientTop + scrollEl.clientHeight / 2);
+                scrollEl.scrollBy({ top: delta });
+            }
             return;
         }
+
+        e.preventDefault();
+        e.stopPropagation();
+        const step = scrollEl.clientHeight / 4;
+        scrollEl.scrollBy({ top: e.code === 'ArrowUp' ? -step : step });
+        return;
     }
 }, true);
 

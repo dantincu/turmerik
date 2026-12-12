@@ -227,7 +227,7 @@
             await JS.InvokeVoidAsync("AppInterop.registerCtrlAltShortcuts",
                 _layoutRef, _dotNetRef, CtrlAltShortcutCodes);
             await JS.InvokeVoidAsync("AppInterop.registerAltScrollShortcuts",
-                _layoutRef, _itemsListRef);
+                _layoutRef, _itemsListRef, ".list-item.selected");
         }
 
         if (_focusCurrentUrlInput)
@@ -469,6 +469,7 @@
     // Ctrl+Up           → previous item
     // Ctrl+Down         → next item
     // Alt+Up / Alt+Down → scroll the links list by 1/4 of its height (wwwroot/js/app.js)
+    // Alt+C             → center the current item in the links list (wwwroot/js/app.js)
     // Ctrl+Alt+Enter    → open page in Chrome
     // Ctrl+Alt+T        → get title from open tab
     // Ctrl+Alt+0..9     → focus script output at that digit mod 10
