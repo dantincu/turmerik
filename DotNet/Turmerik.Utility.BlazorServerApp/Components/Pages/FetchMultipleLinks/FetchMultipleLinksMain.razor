@@ -23,7 +23,7 @@
                     @onclick="Reset">✕ Reset</button>
         </div>
 
-        <div class="items-list" style="flex:1; overflow-y:auto;">
+        <div class="items-list" style="flex:1; overflow-y:auto;" @ref="_itemsListRef">
             @for (int i = 0; i < _items.Count; i++)
             {
                 var item = _items[i];
@@ -206,6 +206,7 @@
     private bool _focusCurrentUrlInput;
 
     private ElementReference _layoutRef;
+    private ElementReference _itemsListRef;
     private DotNetObjectReference<FetchMultipleLinksMain>? _dotNetRef;
 
     // Physical keys (KeyboardEvent.code) handled as Ctrl+Alt+<key> by HandleCtrlAltShortcut
@@ -225,6 +226,8 @@
             _dotNetRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("AppInterop.registerCtrlAltShortcuts",
                 _layoutRef, _dotNetRef, CtrlAltShortcutCodes);
+            await JS.InvokeVoidAsync("AppInterop.registerAltScrollShortcuts",
+                _layoutRef, _itemsListRef);
         }
 
         if (_focusCurrentUrlInput)
@@ -465,6 +468,7 @@
 
     // Ctrl+Up           → previous item
     // Ctrl+Down         → next item
+    // Alt+Up / Alt+Down → scroll the links list by 1/4 of its height (wwwroot/js/app.js)
     // Ctrl+Alt+Enter    → open page in Chrome
     // Ctrl+Alt+T        → get title from open tab
     // Ctrl+Alt+0..9     → focus script output at that digit mod 10
@@ -535,6 +539,7 @@
         try
         {
             await JS.InvokeVoidAsync("AppInterop.unregisterCtrlAltShortcuts", _layoutRef);
+            await JS.InvokeVoidAsync("AppInterop.unregisterAltScrollShortcuts", _layoutRef);
         }
         catch (JSDisconnectedException)
         {

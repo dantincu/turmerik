@@ -58,6 +58,21 @@ window.AppInterop = {
         AppInterop._ctrlAltScopes = AppInterop._ctrlAltScopes.filter(s => s.element !== element);
     },
 
+    // Alt+Up / Alt+Down scroll `scrollEl` by a quarter of its visible height
+    // while focus is inside `scopeEl`. Handled entirely in JS (no server round
+    // trip), and the keys' default action in the focused field is blocked.
+    _altScrollScopes: [],
+
+    registerAltScrollShortcuts: function (scopeEl, scrollEl) {
+        if (!scopeEl || !scrollEl) return;
+        AppInterop.unregisterAltScrollShortcuts(scopeEl);
+        AppInterop._altScrollScopes.push({ scopeEl: scopeEl, scrollEl: scrollEl });
+    },
+
+    unregisterAltScrollShortcuts: function (scopeEl) {
+        AppInterop._altScrollScopes = AppInterop._altScrollScopes.filter(s => s.scopeEl !== scopeEl);
+    },
+
     focusAndSelect: function (element) {
         if (!element?.focus) return;
         element.focus();
@@ -163,6 +178,24 @@ document.addEventListener('keydown', function (e) {
             e.preventDefault();
             e.stopPropagation();
             scope.dotnetRef.invokeMethodAsync('HandleCtrlAltShortcut', e.code);
+            return;
+        }
+    }
+}, true);
+
+// Dispatcher for registerAltScrollShortcuts
+document.addEventListener('keydown', function (e) {
+    if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
+    if (e.code !== 'ArrowUp' && e.code !== 'ArrowDown') return;
+    const target = e.target instanceof Node ? e.target : null;
+    if (!target) return;
+
+    for (const scope of AppInterop._altScrollScopes) {
+        if (scope.scopeEl.contains(target)) {
+            e.preventDefault();
+            e.stopPropagation();
+            const step = scope.scrollEl.clientHeight / 4;
+            scope.scrollEl.scrollBy({ top: e.code === 'ArrowUp' ? -step : step });
             return;
         }
     }
