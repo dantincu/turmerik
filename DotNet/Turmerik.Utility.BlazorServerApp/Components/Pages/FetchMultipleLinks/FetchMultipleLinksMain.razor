@@ -53,7 +53,7 @@
 
                 <!-- URL bar + action buttons -->
                 <div class="form-row" style="margin-bottom:8px;">
-                    <input type="text" value="@_currentUrl"
+                    <input type="text" value="@_currentUrl" data-alt-focus="url" title="Alt+U"
                            @oninput="e => _currentUrl = e.Value?.ToString() ?? _currentItem.Url"
                            @onchange="PersistCurrentState"
                            @ref="_currentUrlInputRef"
@@ -95,15 +95,15 @@
                 {
                     <div style="display:grid; grid-template-columns:90px 1fr auto; gap:4px 6px; align-items:center; margin-bottom:8px;">
                         <label style="font-size:11px; color:var(--text-muted);" title="First fetched title — used in original-URL scripts">Title</label>
-                        <input type="text" @bind="_editTitle" @bind:after="PersistCurrentState" style="font-size:12px;" />
+                        <input type="text" @bind="_editTitle" data-alt-focus="title" title="Alt+T" @bind:after="PersistCurrentState" style="font-size:12px;" />
                         <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScriptsAndPersist" title="Regenerate outputs">↺</button>
 
                         <label style="font-size:11px; color:var(--text-muted);" title="Latest/new title — used in redirected-URL scripts">Redir. Title</label>
-                        <input type="text" @bind="_editRedirectedTitle" @bind:after="PersistCurrentState" style="font-size:12px;" />
+                        <input type="text" @bind="_editRedirectedTitle" data-alt-focus="redirected-title" title="Alt+R" @bind:after="PersistCurrentState" style="font-size:12px;" />
                         <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScriptsAndPersist" title="Regenerate outputs">↺</button>
 
                         <label style="font-size:11px; color:var(--text-muted);" title="Current browser address bar URL">Redir. URL</label>
-                        <input type="text" @bind="_editRedirectedUrl" @bind:after="PersistCurrentState" style="font-size:12px;" />
+                        <input type="text" @bind="_editRedirectedUrl" data-alt-focus="redirected-url" title="Alt+L" @bind:after="PersistCurrentState" style="font-size:12px;" />
                         <button class="btn btn-secondary" style="font-size:11px;" @onclick="RegenerateScriptsAndPersist" title="Regenerate outputs">↺</button>
 
                         @if (!string.IsNullOrEmpty(_currentItem.TimeStampStr) || !string.IsNullOrEmpty(_editTimestamp))
@@ -217,6 +217,15 @@
         "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"
     ];
 
+    // Alt+<key> (KeyboardEvent.code) → field to focus, marked with data-alt-focus
+    private static readonly Dictionary<string, string> AltFocusShortcuts = new()
+    {
+        ["KeyU"] = "[data-alt-focus=\"url\"]",
+        ["KeyT"] = "[data-alt-focus=\"title\"]",
+        ["KeyR"] = "[data-alt-focus=\"redirected-title\"]",
+        ["KeyL"] = "[data-alt-focus=\"redirected-url\"]"
+    };
+
     protected override void OnInitialized() => LoadItems();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -228,6 +237,8 @@
                 _layoutRef, _dotNetRef, CtrlAltShortcutCodes);
             await JS.InvokeVoidAsync("AppInterop.registerAltScrollShortcuts",
                 _layoutRef, _itemsListRef, ".list-item.selected");
+            await JS.InvokeVoidAsync("AppInterop.registerAltFocusShortcuts",
+                _layoutRef, AltFocusShortcuts);
         }
 
         if (_focusCurrentUrlInput)
@@ -470,6 +481,8 @@
     // Ctrl+Down         → next item
     // Alt+Up / Alt+Down → scroll the links list by 1/4 of its height (wwwroot/js/app.js)
     // Alt+C             → center the current item in the links list (wwwroot/js/app.js)
+    // Alt+U / T / R / L → focus URL / title / redirected title / redirected URL (wwwroot/js/app.js)
+    // Ctrl+Alt+R        → regenerate script outputs
     // Ctrl+Alt+Enter    → open page in Chrome
     // Ctrl+Alt+T        → get title from open tab
     // Ctrl+Alt+0..9     → focus script output at that digit mod 10
@@ -541,6 +554,7 @@
         {
             await JS.InvokeVoidAsync("AppInterop.unregisterCtrlAltShortcuts", _layoutRef);
             await JS.InvokeVoidAsync("AppInterop.unregisterAltScrollShortcuts", _layoutRef);
+            await JS.InvokeVoidAsync("AppInterop.unregisterAltFocusShortcuts", _layoutRef);
         }
         catch (JSDisconnectedException)
         {

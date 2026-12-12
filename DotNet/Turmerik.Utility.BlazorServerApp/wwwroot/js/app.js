@@ -75,6 +75,22 @@ window.AppInterop = {
         AppInterop._altScrollScopes = AppInterop._altScrollScopes.filter(s => s.scopeEl !== scopeEl);
     },
 
+    // Alt+<key> focus shortcuts: while focus is inside `scopeEl`, Alt + a key whose
+    // KeyboardEvent.code is in `codeToSelector` (e.g. { KeyU: '[data-alt-focus="url"]' })
+    // focuses the first matching element inside `scopeEl` and selects its text.
+    // The key is always consumed, even if that element isn't rendered right now.
+    _altFocusScopes: [],
+
+    registerAltFocusShortcuts: function (scopeEl, codeToSelector) {
+        if (!scopeEl || !codeToSelector) return;
+        AppInterop.unregisterAltFocusShortcuts(scopeEl);
+        AppInterop._altFocusScopes.push({ scopeEl: scopeEl, codeToSelector: codeToSelector });
+    },
+
+    unregisterAltFocusShortcuts: function (scopeEl) {
+        AppInterop._altFocusScopes = AppInterop._altFocusScopes.filter(s => s.scopeEl !== scopeEl);
+    },
+
     focusAndSelect: function (element) {
         if (!element?.focus) return;
         element.focus();
@@ -179,6 +195,12 @@ document.addEventListener('keydown', function (e) {
         if (scope.codes.has(e.code) && scope.element.contains(target)) {
             e.preventDefault();
             e.stopPropagation();
+            // Blazor's @bind on inputs/textareas only syncs on 'change' (blur), so the
+            // server would still see the old text: fire 'change' first. Blazor handles
+            // it before the invocation below, as both go over the same connection.
+            if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+                target.dispatchEvent(new Event('change', { bubbles: true }));
+            }
             scope.dotnetRef.invokeMethodAsync('HandleCtrlAltShortcut', e.code);
             return;
         }
@@ -217,6 +239,24 @@ document.addEventListener('keydown', function (e) {
         e.stopPropagation();
         const step = scrollEl.clientHeight / 4;
         scrollEl.scrollBy({ top: e.code === 'ArrowUp' ? -step : step });
+        return;
+    }
+}, true);
+
+// Dispatcher for registerAltFocusShortcuts
+document.addEventListener('keydown', function (e) {
+    if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
+    const target = e.target instanceof Node ? e.target : null;
+    if (!target) return;
+
+    for (const scope of AppInterop._altFocusScopes) {
+        const selector = scope.codeToSelector[e.code];
+        if (!selector || !scope.scopeEl.contains(target)) continue;
+
+        e.preventDefault();
+        e.stopPropagation();
+        const el = scope.scopeEl.querySelector(selector);
+        if (el) AppInterop.focusAndSelect(el);
         return;
     }
 }, true);

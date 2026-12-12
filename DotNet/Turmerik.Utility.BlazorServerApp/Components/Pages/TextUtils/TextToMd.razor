@@ -2,12 +2,14 @@
 @inject AppNotificationService Notify
 @inject ClipboardService Clipboard
 @inject TextToMdService TextToMdSvc
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <div class="panel">
     <div class="panel-title">Text to Markdown</div>
 
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; align-items:center;">
-        <button class="btn btn-primary" @onclick="SrcTextToMdTable" title="Convert to markdown table (Ctrl+T)">
+        <button class="btn btn-primary" @onclick="SrcTextToMdTable" title="Convert to markdown table (Ctrl+Alt+M in Source Text)">
             Table
         </button>
         <label class="checkbox-label">
@@ -57,7 +59,7 @@
     <div class="split-h split-container" style="min-height:200px;">
         <div class="form-group" style="height:100%;">
             <label>Source Text</label>
-            <textarea @bind="_srcText" @onkeyup="OnSrcKeyUp" style="flex:1; height:200px;" class="monospace"
+            <textarea @bind="_srcText" @onkeyup="OnSrcKeyUp" @ref="_srcTextRef" style="flex:1; height:200px;" class="monospace"
                       placeholder="Type or paste source text..."></textarea>
         </div>
         <div class="form-group" style="height:100%;">
@@ -79,6 +81,9 @@
     private bool _insertSpaces = true;
     private bool _htmlEncodeOnAddQtLvl = true;
     private bool _htmlDecodeOnRmQtLvl = true;
+
+    private ElementReference _srcTextRef;
+    private DotNetObjectReference<TextToMd>? _dotNetRef;
 
     protected override void OnInitialized()
     {
@@ -167,15 +172,47 @@
 
     private async Task OnSrcKeyUp(KeyboardEventArgs e)
     {
-        if (e.CtrlKey)
+        if (e.CtrlKey && !e.AltKey && (e.Key == "q" || e.Key == "Q"))
         {
-            if (e.Key == "t" || e.Key == "T") await SrcTextToMdTable();
-            else if (e.Key == "q" || e.Key == "Q")
-            {
-                if (e.ShiftKey) await SrcTextEncodeHtml(false);
-                else await SrcTextAddMdQtLvl();
-            }
+            if (e.ShiftKey) await SrcTextEncodeHtml(false);
+            else await SrcTextAddMdQtLvl();
         }
+    }
+
+    // Ctrl+Alt+M in Source Text → markdown table. Detected in wwwroot/js/app.js
+    // (registerCtrlAltShortcuts), which also handles AltGr layouts and syncs the
+    // textarea's @bind value first.
+    [JSInvokable]
+    public async Task HandleCtrlAltShortcut(string code)
+    {
+        if (code != "KeyM") return;
+        await SrcTextToMdTable();
+        StateHasChanged(); // invoked from JS, not a Blazor event handler
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("AppInterop.registerCtrlAltShortcuts",
+                _srcTextRef, _dotNetRef, new[] { "KeyM" });
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("AppInterop.unregisterCtrlAltShortcuts", _srcTextRef);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Page closed/reloaded: the JS registration went away with it.
+        }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
     }
 
     private async Task OnResultKeyUp(KeyboardEventArgs e)
