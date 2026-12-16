@@ -134,6 +134,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turmerik.VSCodeThemeCreator
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turmerik.FlatLocalDevicePathsToFiles.ConsoleApp", "Turmerik.FlatLocalDevicePathsToFiles.ConsoleApp\Turmerik.FlatLocalDevicePathsToFiles.ConsoleApp.csproj", "{E70E996E-F15F-4931-A220-A3F113DF101B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turmerik.MkFsDirsPairSetData.ConsoleApp", "Turmerik.MkFsDirsPairSetData.ConsoleApp\Turmerik.MkFsDirsPairSetData.ConsoleApp.csproj", "{54A325C9-1B6D-4FBE-ACB3-B32FB315CE17}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Turmerik.MoveFsDirPairs.ConsoleApp", "Turmerik.MoveFsDirPairs.ConsoleApp\Turmerik.MoveFsDirPairs.ConsoleApp.csproj", "{3718F721-24BF-419B-91BA-37B21B28E62A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -360,6 +364,14 @@ Global
 		{E70E996E-F15F-4931-A220-A3F113DF101B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E70E996E-F15F-4931-A220-A3F113DF101B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E70E996E-F15F-4931-A220-A3F113DF101B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{54A325C9-1B6D-4FBE-ACB3-B32FB315CE17}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{54A325C9-1B6D-4FBE-ACB3-B32FB315CE17}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{54A325C9-1B6D-4FBE-ACB3-B32FB315CE17}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{54A325C9-1B6D-4FBE-ACB3-B32FB315CE17}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3718F721-24BF-419B-91BA-37B21B28E62A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3718F721-24BF-419B-91BA-37B21B28E62A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3718F721-24BF-419B-91BA-37B21B28E62A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3718F721-24BF-419B-91BA-37B21B28E62A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -424,6 +436,8 @@ Global
 		{5D8F3A12-7C4B-4E9D-A6B1-2C3D4E5F6A01} = {DE596E3B-C512-4C68-A18F-1968EC893DF6}
 		{57562CCA-F70F-45F9-8DE4-7601F0E42055} = {DE596E3B-C512-4C68-A18F-1968EC893DF6}
 		{E70E996E-F15F-4931-A220-A3F113DF101B} = {DE596E3B-C512-4C68-A18F-1968EC893DF6}
+		{54A325C9-1B6D-4FBE-ACB3-B32FB315CE17} = {52B63410-2581-4146-9484-89D300FAE7B5}
+		{3718F721-24BF-419B-91BA-37B21B28E62A} = {52B63410-2581-4146-9484-89D300FAE7B5}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {37A6EE9C-CD4F-42D7-ACF7-2E49D78C5CCD}

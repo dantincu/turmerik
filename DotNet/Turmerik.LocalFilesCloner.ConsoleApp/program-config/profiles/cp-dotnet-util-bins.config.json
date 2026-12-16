@@ -57,8 +57,16 @@
           "CloneDirPath": "Bin/Turmerik.MkFsDirsPairCfg.ConsoleApp/Release/net10.0"
         },
         {
+          "InputDirPath": "Turmerik.MkFsDirsPairSetData.ConsoleApp/bin/Release/net10.0",
+          "CloneDirPath": "Bin/Turmerik.MkFsDirsPairSetData.ConsoleApp/Release/net10.0"
+        },
+        {
           "InputDirPath": "Turmerik.MkScripts.ConsoleApp/bin/Release/net10.0",
           "CloneDirPath": "Bin/Turmerik.MkScripts.ConsoleApp/Release/net10.0"
+        },
+        {
+          "InputDirPath": "Turmerik.MoveFsDirPairs.ConsoleApp/bin/Release/net10.0",
+          "CloneDirPath": "Bin/Turmerik.MoveFsDirPairs.ConsoleApp/Release/net10.0"
         },
         {
           "InputDirPath": "Turmerik.RfDirsPairNames.ConsoleApp/bin/Release/net10.0",

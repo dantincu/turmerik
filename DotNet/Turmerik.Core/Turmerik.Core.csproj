@@ -15,6 +15,7 @@
     <Content Include="trmrk-dirpairs-config.json">
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="trmrk-dirpairs-config-template.json">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>

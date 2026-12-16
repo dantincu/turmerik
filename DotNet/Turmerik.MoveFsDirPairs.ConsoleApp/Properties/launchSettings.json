@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Turmerik.MoveFsDirPairs.ConsoleApp": {
+      "commandName": "Project",
+      // "commandLineArgs": ":wd:c::\\Users\\danti\\Downloads\\999 999-998:997-"
+      "commandLineArgs": ":wd:c::\\Users\\danti\\Downloads\\999 :s:1 199-:199-"
+    }
+  }
+}

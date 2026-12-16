@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Turmerik.MkFsDirsPairSetData.ConsoleApp": {
+      "commandName": "Project",
+      "commandLineArgs": ":tp"
+    }
+  }
+}
