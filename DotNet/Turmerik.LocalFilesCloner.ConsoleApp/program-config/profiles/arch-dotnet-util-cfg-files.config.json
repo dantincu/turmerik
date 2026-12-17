@@ -15,11 +15,11 @@
         {
           "InputDirFilter": {
             "IncludedRelPathRegexes": [
-              "^//trmrk-dirpairs-config/.json$",
-              "^//trmrk-dirpairs-config/..+/.json$",
-              "^//trmrk-notes-config/.json$",
-              "^//trmrk-notes-config/..+/.json$",
-              "^//trmrk-custom-commands-config/.json$"
+              "^/trmrk-dirpairs-config\\.json$",
+              "^/trmrk-dirpairs-config\\..+\\.json$",
+              "^/trmrk-notes-config\\.json$",
+              "^/trmrk-notes-config\\..+\\.json$",
+              "^/trmrk-custom-commands-config\\.json$"
             ]
           }
         },
@@ -27,8 +27,8 @@
           "InputDirPath": "_ENV/PROD",
           "InputDirFilter": {
             "IncludedRelPathRegexes": [
-              "^//app-env-locator/.json$",
-              "^//trmrk-localdevice-paths/.json$"
+              "^/app-env-locator\\.json$",
+              "^/trmrk-localdevice-paths\\.json$"
             ]
           }
         }
