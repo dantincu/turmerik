@@ -124,6 +124,23 @@ namespace Turmerik.NetCore.ConsoleApps.MoveFsDirPairs
                 trgDirPath = Path.Combine(wka.Args.DestnPath, loopWka.NewFullDirName);
                 FsH.MoveDirectory(srcDirPath, trgDirPath);
             }
+
+            if (_notesConfig.NoteDirPairs.SerializeToJson ?? false)
+            {
+                await _updateNoteChildrenProgramComponent.RunAsync(
+                    new UpdateNoteChildren.ProgramArgs
+                    {
+                        LocalDevicePathsMap = pgArgs.LocalDevicePathsMap,
+                        WorkDir = wka.Args.SrcPath
+                    });
+
+                await _updateNoteChildrenProgramComponent.RunAsync(
+                    new UpdateNoteChildren.ProgramArgs
+                    {
+                        LocalDevicePathsMap = pgArgs.LocalDevicePathsMap,
+                        WorkDir = wka.Args.DestnPath
+                    });
+            }
         }
 
         public ProgramArgs ParseArgs(string[] args) => _consoleArgsParser.Parse<ProgramArgs>(new(args)

@@ -166,11 +166,14 @@ namespace Turmerik.NetCore.ConsoleApps.UpdFsDirPairsIdxes
                 "Successfully renamed dir pairs to final names",
                 ConsoleColor.Green);
 
-            await updateNoteChildrenProgramComponent.RunAsync(new UpdateNoteChildren.ProgramArgs
+            if (notesConfig.NoteDirPairs.SerializeToJson ?? false)
             {
-                WorkDir = wka.Args.WorkDir,
-                OnlyRunIfValidJsonAlreadyExists = false
-            });
+                await updateNoteChildrenProgramComponent.RunAsync(new UpdateNoteChildren.ProgramArgs
+                {
+                    WorkDir = wka.Args.WorkDir,
+                    OnlyRunIfValidJsonAlreadyExists = false
+                });
+            }
         }
 
         private void PrintHelpMessage(

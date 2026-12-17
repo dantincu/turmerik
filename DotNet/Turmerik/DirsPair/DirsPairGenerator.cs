@@ -393,7 +393,7 @@ namespace Turmerik.DirsPair
                     }
                 };
 
-                var jsonFile = new DriveItemX
+                var jsonFile = config.SerializeToJson?.If(() => new DriveItemX
                 {
                     Name = opts.JsonFileName,
                     Data = new DriveItemXData
@@ -405,13 +405,13 @@ namespace Turmerik.DirsPair
                                 CreatedAt = DateTime.UtcNow,
                             })
                     }
-                };
+                });
 
                 folderFiles = new List<DriveItemX>
                 {
                     mdFile,
                     jsonFile
-                };
+                }.NotNull().ToList();
             }
 
             return folderFiles;

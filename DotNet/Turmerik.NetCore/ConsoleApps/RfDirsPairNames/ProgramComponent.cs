@@ -158,12 +158,15 @@ namespace Turmerik.NetCore.ConsoleApps.RfDirsPairNames
         {
             (var stopSkipping, var newFullDirNamePart) = await RunCoreAsync(wka, normalizeArgs);
 
-            await updateNoteChildrenProgramComponent.RunAsync(
-                new UpdateNoteChildren.ProgramArgs
-                {
-                    WorkDir = Path.GetDirectoryName(
-                        wka.Args.ShortNameDirPath)!
-                });
+            if (notesConfig.NoteDirPairs.SerializeToJson ?? false)
+            {
+                await updateNoteChildrenProgramComponent.RunAsync(
+                    new UpdateNoteChildren.ProgramArgs
+                    {
+                        WorkDir = Path.GetDirectoryName(
+                            wka.Args.ShortNameDirPath)!
+                    });
+            }
 
             return newFullDirNamePart;
         }
@@ -247,7 +250,10 @@ namespace Turmerik.NetCore.ConsoleApps.RfDirsPairNames
                             args.MdTitle = mdTitle = MdH.TryGetMdTitleFromFile(
                                 args.MdFilePath);
 
-                            UpdateNoteJsonFile(args.ShortNameDirPath, mdTitle);
+                            if (notesConfig.NoteDirPairs.SerializeToJson ?? false)
+                            {
+                                UpdateNoteJsonFile(args.ShortNameDirPath, mdTitle);
+                            }
                         }
                         else if (args.AddLinks == true)
                         {
@@ -263,7 +269,11 @@ namespace Turmerik.NetCore.ConsoleApps.RfDirsPairNames
                             }
 
                             args.MdLinksToAddArr = await mkFsDirPairsProgramComponent.OpenMdFileAndAddLinks();
-                            UpdateNoteJsonFile(args.ShortNameDirPath, args.MdTitle);
+
+                            if (notesConfig.NoteDirPairs.SerializeToJson ?? false)
+                            {
+                                UpdateNoteJsonFile(args.ShortNameDirPath, args.MdTitle);
+                            }
                         }
                     }
                 }
@@ -315,7 +325,7 @@ namespace Turmerik.NetCore.ConsoleApps.RfDirsPairNames
 
             if (args.SkipShortNameDirPath != true && stopSkipping)
             {
-                // if (wka.Args.UpdateTimeStamp == true)
+                if (notesConfig.NoteDirPairs.SerializeToJson ?? false)
                 {
                     UpdateNoteJsonFile(wka.Args.ShortNameDirPath, wka.Args.MdTitle);
                 }
@@ -452,12 +462,15 @@ namespace Turmerik.NetCore.ConsoleApps.RfDirsPairNames
                         }, true);
                     }
 
-                    await updateNoteChildrenProgramComponent.RunAsync(
-                        new UpdateNoteChildren.ProgramArgs
-                        {
-                            WorkDir = Path.GetDirectoryName(
-                                wka.Args.ShortNameDirPath)!
-                        });
+                    if (notesConfig.NoteDirPairs.SerializeToJson ?? false)
+                    {
+                        await updateNoteChildrenProgramComponent.RunAsync(
+                            new UpdateNoteChildren.ProgramArgs
+                            {
+                                WorkDir = Path.GetDirectoryName(
+                                    wka.Args.ShortNameDirPath)!
+                            });
+                    }
                 }
             }
 

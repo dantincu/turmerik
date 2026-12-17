@@ -128,10 +128,13 @@ namespace Turmerik.NetCore.ConsoleApps.MkFsDirPairs
                         args.WorkDir, nodeArgs);
                 }
 
-                await updateNoteChildrenProgramComponent.RunAsync(new UpdateNoteChildren.ProgramArgs
+                if (notesConfig.NoteDirPairs.SerializeToJson ?? false)
                 {
-                    WorkDir = args.WorkDir,
-                });
+                    await updateNoteChildrenProgramComponent.RunAsync(new UpdateNoteChildren.ProgramArgs
+                    {
+                        WorkDir = args.WorkDir,
+                    });
+                }
             }
         }
 
@@ -614,8 +617,8 @@ namespace Turmerik.NetCore.ConsoleApps.MkFsDirPairs
                     childNodeArgs);
             }
 
-            if (nodeArgs.CreateNote == true || nodeArgs.CreateNoteBook == true ||
-                nodeArgs.CreateNoteSection == true)
+            if ((notesConfig.NoteDirPairs.SerializeToJson ?? false) && (nodeArgs.CreateNote == true || nodeArgs.CreateNoteBook == true ||
+                nodeArgs.CreateNoteSection == true))
             {
                 await updateNoteChildrenProgramComponent.RunAsync(new UpdateNoteChildren.ProgramArgs
                 {
