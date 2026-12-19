@@ -11,6 +11,17 @@ window.TrmrkKeys = {
         if (e.metaKey) return false;
         return (e.ctrlKey && e.altKey)
             || (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph'));
+    },
+
+    // The pressed combination: modifiers in the order Ctrl, Shift, Alt, then
+    // e.code, e.g. "Ctrl+Alt+KeyT". Numpad Enter counts as Enter.
+    comboOf: function (e) {
+        const ctrlAlt = TrmrkKeys.isCtrlAlt(e);
+        return (e.metaKey ? 'Meta+' : '')
+            + (ctrlAlt || e.ctrlKey ? 'Ctrl+' : '')
+            + (e.shiftKey ? 'Shift+' : '')
+            + (ctrlAlt || e.altKey ? 'Alt+' : '')
+            + (e.code === 'NumpadEnter' ? 'Enter' : e.code);
     }
 };
 
@@ -42,53 +53,24 @@ window.AppInterop = {
         }
     },
 
-    // Ctrl+Alt+<key> shortcuts (without Shift) scoped to an element: while focus
-    // is inside `element` and one of `codes` (e.g. "KeyT", "Digit1", "Enter") is
-    // pressed with Ctrl+Alt / AltGr, the default action is blocked and
-    // dotnetRef.HandleCtrlAltShortcut(code) is invoked.
-    _ctrlAltScopes: [],
+    // Shortcuts active in the whole viewport, wherever the focus is, until they
+    // are unregistered (see ShortcutRegistration.cs). Keys are written as in
+    // TrmrkKeys.comboOf. `shortcuts` can contain:
+    //   invoke: ["Ctrl+Alt+KeyT", ...]       → dotnetRef.HandleShortcut(keys)
+    //   focus:  { "Alt+KeyU": selector }     → focus the element, select its text
+    //   scroll: { "Alt+ArrowUp": -0.25 }     → scroll `list` by that part of its height
+    //   center: { "Alt+KeyC": selector }     → center that element within `list`
+    //   list:   selector of the element that scroll / center act on
+    // focus, scroll and center run without a server round trip. The key's default
+    // action is always blocked, even if the element isn't rendered right now.
+    _shortcuts: new Map(),
 
-    registerCtrlAltShortcuts: function (element, dotnetRef, codes) {
-        if (!element) return;
-        AppInterop.unregisterCtrlAltShortcuts(element);
-        AppInterop._ctrlAltScopes.push({ element: element, dotnetRef: dotnetRef, codes: new Set(codes) });
+    registerShortcuts: function (id, dotnetRef, shortcuts) {
+        AppInterop._shortcuts.set(id, { dotnetRef: dotnetRef, shortcuts: shortcuts });
     },
 
-    unregisterCtrlAltShortcuts: function (element) {
-        AppInterop._ctrlAltScopes = AppInterop._ctrlAltScopes.filter(s => s.element !== element);
-    },
-
-    // While focus is inside `scopeEl`:
-    //   Alt+Up / Alt+Down → scroll `scrollEl` by a quarter of its visible height
-    //   Alt+C             → center the element matching `selectedSelector` inside `scrollEl`
-    // Handled entirely in JS (no server round trip), and the keys' default
-    // action in the focused field is blocked.
-    _altScrollScopes: [],
-
-    registerAltScrollShortcuts: function (scopeEl, scrollEl, selectedSelector) {
-        if (!scopeEl || !scrollEl) return;
-        AppInterop.unregisterAltScrollShortcuts(scopeEl);
-        AppInterop._altScrollScopes.push({ scopeEl: scopeEl, scrollEl: scrollEl, selectedSelector: selectedSelector });
-    },
-
-    unregisterAltScrollShortcuts: function (scopeEl) {
-        AppInterop._altScrollScopes = AppInterop._altScrollScopes.filter(s => s.scopeEl !== scopeEl);
-    },
-
-    // Alt+<key> focus shortcuts: while focus is inside `scopeEl`, Alt + a key whose
-    // KeyboardEvent.code is in `codeToSelector` (e.g. { KeyU: '[data-alt-focus="url"]' })
-    // focuses the first matching element inside `scopeEl` and selects its text.
-    // The key is always consumed, even if that element isn't rendered right now.
-    _altFocusScopes: [],
-
-    registerAltFocusShortcuts: function (scopeEl, codeToSelector) {
-        if (!scopeEl || !codeToSelector) return;
-        AppInterop.unregisterAltFocusShortcuts(scopeEl);
-        AppInterop._altFocusScopes.push({ scopeEl: scopeEl, codeToSelector: codeToSelector });
-    },
-
-    unregisterAltFocusShortcuts: function (scopeEl) {
-        AppInterop._altFocusScopes = AppInterop._altFocusScopes.filter(s => s.scopeEl !== scopeEl);
+    unregisterShortcuts: function (id) {
+        AppInterop._shortcuts.delete(id);
     },
 
     focusAndSelect: function (element) {
@@ -183,83 +165,73 @@ window.AppInterop = {
     }
 };
 
-// Dispatcher for registerCtrlAltShortcuts. Capture phase on the document runs
-// before the focused textbox handles the key; stopPropagation keeps Blazor's
-// own @onkeydown handlers from seeing (and double-handling) the shortcut.
-document.addEventListener('keydown', function (e) {
-    if (e.shiftKey || !TrmrkKeys.isCtrlAlt(e)) return;
-    const target = e.target instanceof Node ? e.target : null;
-    if (!target) return;
+// Dispatcher for registerShortcuts. Capture phase on the document runs before the
+// focused textbox handles the key; stopPropagation keeps Blazor's own key
+// handlers from seeing (and double-handling) the shortcut.
+(function () {
+    // The text field edited since its last 'change' event, if any
+    let editedField = null;
+    document.addEventListener('input', e => { editedField = e.target; }, true);
+    document.addEventListener('change', () => { editedField = null; }, true);
 
-    for (const scope of AppInterop._ctrlAltScopes) {
-        if (scope.codes.has(e.code) && scope.element.contains(target)) {
-            e.preventDefault();
-            e.stopPropagation();
-            // Blazor's @bind on inputs/textareas only syncs on 'change' (blur), so the
-            // server would still see the old text: fire 'change' first. Blazor handles
-            // it before the invocation below, as both go over the same connection.
-            if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-                target.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            scope.dotnetRef.invokeMethodAsync('HandleCtrlAltShortcut', e.code);
-            return;
+    // Blazor's @bind only syncs on 'change' (blur), so while typing the server still
+    // has the old text: fire 'change' before invoking a .NET handler. It's handled
+    // first, as both go over the same connection.
+    function syncEditedField() {
+        if (editedField && editedField === document.activeElement) {
+            editedField.dispatchEvent(new Event('change', { bubbles: true }));
         }
     }
-}, true);
 
-// Dispatcher for registerAltScrollShortcuts
-document.addEventListener('keydown', function (e) {
-    if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
-    if (e.code !== 'ArrowUp' && e.code !== 'ArrowDown' && e.code !== 'KeyC') return;
-    const target = e.target instanceof Node ? e.target : null;
-    if (!target) return;
-
-    for (const scope of AppInterop._altScrollScopes) {
-        if (!scope.scopeEl.contains(target)) continue;
-
-        const scrollEl = scope.scrollEl;
-
-        if (e.code === 'KeyC') {
-            if (!scope.selectedSelector) continue;
-            e.preventDefault();
-            e.stopPropagation();
-            const selected = scrollEl.querySelector(scope.selectedSelector);
-            if (selected) {
-                // Scroll only scrollEl (scrollIntoView would also scroll the page)
-                const listRect = scrollEl.getBoundingClientRect();
-                const itemRect = selected.getBoundingClientRect();
-                const delta = (itemRect.top + itemRect.height / 2)
-                    - (listRect.top + scrollEl.clientTop + scrollEl.clientHeight / 2);
-                scrollEl.scrollBy({ top: delta });
-            }
-            return;
+    function run(keys, dotnetRef, s) {
+        if (s.invoke?.includes(keys)) {
+            syncEditedField();
+            dotnetRef.invokeMethodAsync('HandleShortcut', keys);
+            return true;
         }
 
-        e.preventDefault();
-        e.stopPropagation();
-        const step = scrollEl.clientHeight / 4;
-        scrollEl.scrollBy({ top: e.code === 'ArrowUp' ? -step : step });
-        return;
+        if (s.focus && keys in s.focus) {
+            const el = document.querySelector(s.focus[keys]);
+            if (el) AppInterop.focusAndSelect(el);
+            return true;
+        }
+
+        const list = s.list ? document.querySelector(s.list) : null;
+
+        if (s.scroll && keys in s.scroll) {
+            list?.scrollBy({ top: list.clientHeight * s.scroll[keys] });
+            return true;
+        }
+
+        if (s.center && keys in s.center) {
+            const item = list?.querySelector(s.center[keys]);
+            if (item) {
+                // Scroll only the list (scrollIntoView would also scroll the page)
+                const listRect = list.getBoundingClientRect();
+                const itemRect = item.getBoundingClientRect();
+                list.scrollBy({
+                    top: (itemRect.top + itemRect.height / 2)
+                        - (listRect.top + list.clientTop + list.clientHeight / 2)
+                });
+            }
+            return true;
+        }
+
+        return false;
     }
-}, true);
 
-// Dispatcher for registerAltFocusShortcuts
-document.addEventListener('keydown', function (e) {
-    if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey) return;
-    const target = e.target instanceof Node ? e.target : null;
-    if (!target) return;
+    document.addEventListener('keydown', function (e) {
+        const keys = TrmrkKeys.comboOf(e);
 
-    for (const scope of AppInterop._altFocusScopes) {
-        const selector = scope.codeToSelector[e.code];
-        if (!selector || !scope.scopeEl.contains(target)) continue;
-
-        e.preventDefault();
-        e.stopPropagation();
-        const el = scope.scopeEl.querySelector(selector);
-        if (el) AppInterop.focusAndSelect(el);
-        return;
-    }
-}, true);
+        for (const { dotnetRef, shortcuts } of AppInterop._shortcuts.values()) {
+            if (run(keys, dotnetRef, shortcuts)) {
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
+        }
+    }, true);
+})();
 
 // Apply stored theme on load
 document.addEventListener('DOMContentLoaded', function () {

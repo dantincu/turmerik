@@ -9,7 +9,7 @@
     <div class="panel-title">Text to Markdown</div>
 
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; align-items:center;">
-        <button class="btn btn-primary" @onclick="SrcTextToMdTable" title="Convert to markdown table (Ctrl+Alt+M in Source Text)">
+        <button class="btn btn-primary" @onclick="SrcTextToMdTable" title="Convert to markdown table (Ctrl+Alt+M)">
             Table
         </button>
         <label class="checkbox-label">
@@ -59,7 +59,7 @@
     <div class="split-h split-container" style="min-height:200px;">
         <div class="form-group" style="height:100%;">
             <label>Source Text</label>
-            <textarea @bind="_srcText" @onkeyup="OnSrcKeyUp" @ref="_srcTextRef" style="flex:1; height:200px;" class="monospace"
+            <textarea @bind="_srcText" @onkeyup="OnSrcKeyUp" style="flex:1; height:200px;" class="monospace"
                       placeholder="Type or paste source text..."></textarea>
         </div>
         <div class="form-group" style="height:100%;">
@@ -82,8 +82,7 @@
     private bool _htmlEncodeOnAddQtLvl = true;
     private bool _htmlDecodeOnRmQtLvl = true;
 
-    private ElementReference _srcTextRef;
-    private DotNetObjectReference<TextToMd>? _dotNetRef;
+    private ShortcutRegistration? _shortcuts;
 
     protected override void OnInitialized()
     {
@@ -179,40 +178,24 @@
         }
     }
 
-    // Ctrl+Alt+M in Source Text → markdown table. Detected in wwwroot/js/app.js
-    // (registerCtrlAltShortcuts), which also handles AltGr layouts and syncs the
-    // textarea's @bind value first.
-    [JSInvokable]
-    public async Task HandleCtrlAltShortcut(string code)
-    {
-        if (code != "KeyM") return;
-        await SrcTextToMdTable();
-        StateHasChanged(); // invoked from JS, not a Blazor event handler
-    }
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            _dotNetRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("AppInterop.registerCtrlAltShortcuts",
-                _srcTextRef, _dotNetRef, new[] { "KeyM" });
+            _shortcuts = new ShortcutRegistration(JS, HandleShortcut);
+            await _shortcuts.RegisterAsync(new { Invoke = new[] { "Ctrl+Alt+KeyM" } });
         }
+    }
+
+    private async Task HandleShortcut(string keys)
+    {
+        await SrcTextToMdTable();
+        StateHasChanged(); // invoked from JS, not a Blazor event handler
     }
 
     public async ValueTask DisposeAsync()
     {
-        try
-        {
-            await JS.InvokeVoidAsync("AppInterop.unregisterCtrlAltShortcuts", _srcTextRef);
-        }
-        catch (JSDisconnectedException)
-        {
-            // Page closed/reloaded: the JS registration went away with it.
-        }
-
-        _dotNetRef?.Dispose();
-        _dotNetRef = null;
+        if (_shortcuts != null) await _shortcuts.DisposeAsync();
     }
 
     private async Task OnResultKeyUp(KeyboardEventArgs e)

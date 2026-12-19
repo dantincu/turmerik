@@ -12,7 +12,7 @@ On Windows, **Ctrl+Alt** also works as **AltGr**: with layouts that type charact
 
 ### Fetch Multiple Links
 
-These work while the focus is anywhere in the page, including a textbox.
+These work wherever the focus is, as long as this tab is open and its links are loaded.
 
 **Links list (left panel)**
 
@@ -41,7 +41,7 @@ Alt+T, Alt+R and Alt+L do nothing until a title has been fetched, because those 
 
 | Where | Shortcut | Action |
 |---|---|---|
-| Source Text | Ctrl+Alt+Enter | Run the selected transformation and copy the result |
+| Anywhere in the tab | Ctrl+Alt+Enter | Run the selected transformation and copy the result |
 
 ### Text Utils
 
@@ -64,7 +64,7 @@ Alt+T, Alt+R and Alt+L do nothing until a title has been fetched, because those 
 
 | Where | Shortcut | Action |
 |---|---|---|
-| Source Text | Ctrl+Alt+M | Convert to a markdown table |
+| Anywhere in the tab | Ctrl+Alt+M | Convert Source Text to a markdown table |
 | Source Text | Ctrl+Q | Add a markdown quote level |
 | Source Text | Ctrl+Shift+Q | HTML-encode the source (keeping `>` quotes) |
 | Result Text | Ctrl+Q | Remove a markdown quote level |

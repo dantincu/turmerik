@@ -1,6 +1,8 @@
 @inject TextTransformBehavior TextTransformBehavior
 @inject AppNotificationService Notify
 @inject ClipboardService Clipboard
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <div class="transform-layout">
     <div class="transform-tree">
@@ -54,7 +56,7 @@
         <div class="transform-text-areas" style="flex:1;">
             <div class="form-group" style="height:100%;">
                 <label>Source Text</label>
-                <textarea @bind="_srcText" @onkeyup="OnSrcKeyDown" style="flex:1; height:300px;" class="monospace"
+                <textarea @bind="_srcText" style="flex:1; height:300px;" class="monospace"
                           placeholder="Type or paste source text here..."></textarea>
             </div>
             <div class="form-group" style="height:100%;">
@@ -73,6 +75,7 @@
     private string _srcText = "";
     private string _resultText = "";
     private bool _running;
+    private ShortcutRegistration? _shortcuts;
 
     protected override void OnInitialized()
     {
@@ -119,13 +122,26 @@
         }
     }
 
-    private async Task OnSrcKeyDown(KeyboardEventArgs e)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (e.CtrlKey && e.AltKey && e.Code is "Enter" or "NumpadEnter")
+        if (firstRender)
         {
-            await RunTransform();
-            if (!string.IsNullOrEmpty(_resultText))
-                await Clipboard.CopyAsync(_resultText);
+            _shortcuts = new ShortcutRegistration(JS, HandleShortcut);
+            await _shortcuts.RegisterAsync(new { Invoke = new[] { "Ctrl+Alt+Enter" } });
         }
+    }
+
+    private async Task HandleShortcut(string keys)
+    {
+        await RunTransform();
+        if (!string.IsNullOrEmpty(_resultText))
+            await Clipboard.CopyAsync(_resultText);
+
+        StateHasChanged(); // invoked from JS, not a Blazor event handler
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_shortcuts != null) await _shortcuts.DisposeAsync();
     }
 }

@@ -6,7 +6,7 @@
 @inject PuppeteerTitleFetcherService TitleFetcher
 @implements IAsyncDisposable
 
-<div class="fetch-links-layout" @ref="_layoutRef" @onkeydown="HandleKeyDown">
+<div class="fetch-links-layout">
 
     <!-- Left: item list -->
     <div style="display:flex; flex-direction:column; gap:6px; overflow:hidden;">
@@ -23,7 +23,7 @@
                     @onclick="Reset">✕ Reset</button>
         </div>
 
-        <div class="items-list" style="flex:1; overflow-y:auto;" @ref="_itemsListRef">
+        <div class="items-list" style="flex:1; overflow-y:auto;">
             @for (int i = 0; i < _items.Count; i++)
             {
                 var item = _items[i];
@@ -205,26 +205,33 @@
     private ElementReference _currentUrlInputRef;
     private bool _focusCurrentUrlInput;
 
-    private ElementReference _layoutRef;
-    private ElementReference _itemsListRef;
-    private DotNetObjectReference<FetchMultipleLinksMain>? _dotNetRef;
+    private ShortcutRegistration? _shortcuts;
 
-    // Physical keys (KeyboardEvent.code) handled as Ctrl+Alt+<key> by HandleCtrlAltShortcut
-    private static readonly string[] CtrlAltShortcutCodes =
-    [
-        "Enter", "NumpadEnter", "KeyT", "KeyR",
-        "Digit0", "Digit1", "Digit2", "Digit3", "Digit4",
-        "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"
-    ];
-
-    // Alt+<key> (KeyboardEvent.code) → field to focus, marked with data-alt-focus
-    private static readonly Dictionary<string, string> AltFocusShortcuts = new()
+    // Active in the whole viewport while this component is shown.
+    // Format: see registerShortcuts in wwwroot/js/app.js
+    private static readonly object Shortcuts = new
     {
-        ["KeyU"] = "[data-alt-focus=\"url\"]",
-        ["KeyT"] = "[data-alt-focus=\"title\"]",
-        ["KeyR"] = "[data-alt-focus=\"redirected-title\"]",
-        ["KeyL"] = "[data-alt-focus=\"redirected-url\"]"
+        // Handled by HandleShortcut
+        Invoke = new[]
+        {
+            "Ctrl+ArrowUp", "Ctrl+ArrowDown",
+            "Ctrl+Alt+Enter", "Ctrl+Alt+KeyT", "Ctrl+Alt+KeyR"
+        }.Concat(Enumerable.Range(0, 10).Select(i => DigitShortcutPrefix + i)).ToArray(),
+
+        Focus = new Dictionary<string, string>
+        {
+            ["Alt+KeyU"] = "[data-alt-focus=\"url\"]",
+            ["Alt+KeyT"] = "[data-alt-focus=\"title\"]",
+            ["Alt+KeyR"] = "[data-alt-focus=\"redirected-title\"]",
+            ["Alt+KeyL"] = "[data-alt-focus=\"redirected-url\"]"
+        },
+
+        List = ".fetch-links-layout .items-list",
+        Scroll = new Dictionary<string, double> { ["Alt+ArrowUp"] = -0.25, ["Alt+ArrowDown"] = 0.25 },
+        Center = new Dictionary<string, string> { ["Alt+KeyC"] = ".list-item.selected" }
     };
+
+    private const string DigitShortcutPrefix = "Ctrl+Alt+Digit";
 
     protected override void OnInitialized() => LoadItems();
 
@@ -232,13 +239,8 @@
     {
         if (firstRender)
         {
-            _dotNetRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("AppInterop.registerCtrlAltShortcuts",
-                _layoutRef, _dotNetRef, CtrlAltShortcutCodes);
-            await JS.InvokeVoidAsync("AppInterop.registerAltScrollShortcuts",
-                _layoutRef, _itemsListRef, ".list-item.selected");
-            await JS.InvokeVoidAsync("AppInterop.registerAltFocusShortcuts",
-                _layoutRef, AltFocusShortcuts);
+            _shortcuts = new ShortcutRegistration(JS, HandleShortcut);
+            await _shortcuts.RegisterAsync(Shortcuts);
         }
 
         if (_focusCurrentUrlInput)
@@ -477,50 +479,30 @@
         catch (Exception ex) { Notify.NotifyError($"Error: {ex.Message}"); }
     }
 
-    // Ctrl+Up           → previous item
-    // Ctrl+Down         → next item
-    // Alt+Up / Alt+Down → scroll the links list by 1/4 of its height (wwwroot/js/app.js)
-    // Alt+C             → center the current item in the links list (wwwroot/js/app.js)
-    // Alt+U / T / R / L → focus URL / title / redirected title / redirected URL (wwwroot/js/app.js)
-    // Ctrl+Alt+R        → regenerate script outputs
-    // Ctrl+Alt+Enter    → open page in Chrome
-    // Ctrl+Alt+T        → get title from open tab
-    // Ctrl+Alt+0..9     → focus script output at that digit mod 10
-    private void HandleKeyDown(KeyboardEventArgs e)
+    private async Task HandleShortcut(string keys)
     {
-        if (!e.CtrlKey || e.AltKey || e.MetaKey || e.ShiftKey) return;
-
-        switch (e.Key)
+        switch (keys)
         {
-            case "ArrowUp":   PrevItem(); return;
-            case "ArrowDown": NextItem(); return;
-        }
-    }
-
-    // Ctrl+Alt+... shortcuts. Detected in wwwroot/js/app.js (registerCtrlAltShortcuts)
-    // rather than via @onkeydown: on Windows Ctrl+Alt acts as AltGr, and with layouts
-    // like Romanian the browser then reports the AltGraph modifier instead of
-    // Ctrl/Alt, which Blazor's KeyboardEventArgs doesn't expose. JS also blocks
-    // the AltGr character from being typed. `code` is KeyboardEvent.code.
-    [JSInvokable]
-    public async Task HandleCtrlAltShortcut(string code)
-    {
-        switch (code)
-        {
-            case "Enter" or "NumpadEnter":
+            case "Ctrl+ArrowUp":
+                PrevItem();
+                break;
+            case "Ctrl+ArrowDown":
+                NextItem();
+                break;
+            case "Ctrl+Alt+Enter":
                 await OpenPage();
                 break;
-            case "KeyT":
+            case "Ctrl+Alt+KeyT":
                 await GetTitle();
                 break;
-            case "KeyR":
+            case "Ctrl+Alt+KeyR":
                 RegenerateScriptsAndPersist();
                 break;
-            case { Length: 6 } when code.StartsWith("Digit") && char.IsAsciiDigit(code[5]):
-                await FocusScriptByMod(code[5] - '0');
-                return; // focus only, nothing to re-render
             default:
-                return;
+                // Ctrl+Alt+0..9 → focus script output at that digit mod 10
+                if (keys.StartsWith(DigitShortcutPrefix))
+                    await FocusScriptByMod(keys[^1] - '0');
+                return; // focus only, nothing to re-render
         }
 
         // Invoked from JS, not a Blazor event handler, so re-render explicitly
@@ -550,19 +532,7 @@
 
     public async ValueTask DisposeAsync()
     {
-        try
-        {
-            await JS.InvokeVoidAsync("AppInterop.unregisterCtrlAltShortcuts", _layoutRef);
-            await JS.InvokeVoidAsync("AppInterop.unregisterAltScrollShortcuts", _layoutRef);
-            await JS.InvokeVoidAsync("AppInterop.unregisterAltFocusShortcuts", _layoutRef);
-        }
-        catch (JSDisconnectedException)
-        {
-            // Page closed/reloaded: the JS registration went away with it.
-        }
-
-        _dotNetRef?.Dispose();
-        _dotNetRef = null;
+        if (_shortcuts != null) await _shortcuts.DisposeAsync();
 
         if (_session != null)
         {
